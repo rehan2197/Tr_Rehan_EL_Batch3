@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: el2-ticket-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+
+  - type: web
+    name: el2-ticket-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://el2-ticket-api.onrender.com/api/*
+      - type: rewrite
+        source: /health
+        destination: https://el2-ticket-api.onrender.com/health
