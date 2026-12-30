@@ -6,6 +6,8 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
+LABEL org.opencontainers.image.source="https://github.com/rehan2197/Tr_rehan_EL_Batch3"
+
 # Install application dependencies
 COPY requirements-serve.txt .
 
