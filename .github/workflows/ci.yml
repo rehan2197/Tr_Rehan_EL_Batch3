@@ -98,7 +98,7 @@ jobs:
 
       - name: Normalize image name
         id: image-name
-        run: echo "repository=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        run: echo "repository=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ticketrouter" >> "$GITHUB_OUTPUT"
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
