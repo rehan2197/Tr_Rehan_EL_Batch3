@@ -47,17 +47,17 @@ def fetch_production_tickets():
 
     tickets = response.json().get("tickets", [])
 
-    if not tickets:
-        raise RuntimeError("No production tickets available.")
-
-    return pd.DataFrame([
-        {
-            "subject": t.get("subject") or "",
-            "description": t.get("description") or "",
-            "queue": t.get("predicted_queue")
-        }
-        for t in tickets
-    ])
+    return pd.DataFrame(
+        [
+            {
+                "subject": t.get("subject") or "",
+                "description": t.get("description") or "",
+                "queue": t.get("predicted_queue")
+            }
+            for t in tickets
+        ],
+        columns=["subject", "description", "queue"]
+    )
 
 
 def run_monitoring():
@@ -82,39 +82,46 @@ def run_monitoring():
 
     current = build_monitoring_features(production_raw)
 
-    report = Report([DataDriftPreset()])
+    snapshot = None
+    if current.empty:
+        drifted_count = 0
+        drift_share = 0.0
+        features = []
+        status = "INSUFFICIENT DATA"
+    else:
+        report = Report([DataDriftPreset()])
 
-    snapshot = report.run(
-        current_data=current,
-        reference_data=reference
-    )
+        snapshot = report.run(
+            current_data=current,
+            reference_data=reference
+        )
 
-    report_data = snapshot.dict()
+        report_data = snapshot.dict()
 
-    dataset_metric = next(
-        m for m in report_data["metrics"]
-        if m["metric_name"].startswith("DriftedColumnsCount")
-    )
+        dataset_metric = next(
+            m for m in report_data["metrics"]
+            if m["metric_name"].startswith("DriftedColumnsCount")
+        )
 
-    drifted_count = int(dataset_metric["value"]["count"])
-    drift_share = float(dataset_metric["value"]["share"])
+        drifted_count = int(dataset_metric["value"]["count"])
+        drift_share = float(dataset_metric["value"]["share"])
 
-    features = []
+        features = []
 
-    for metric in report_data["metrics"]:
-        if metric["metric_name"].startswith("ValueDrift"):
-            score = float(metric["value"])
-            threshold = float(metric["config"]["threshold"])
+        for metric in report_data["metrics"]:
+            if metric["metric_name"].startswith("ValueDrift"):
+                score = float(metric["value"])
+                threshold = float(metric["config"]["threshold"])
 
-            features.append({
-                "feature": metric["config"]["column"],
-                "method": metric["config"]["method"],
-                "threshold": threshold,
-                "drift_score": score,
-                "drift_detected": bool(score > threshold)
-            })
+                features.append({
+                    "feature": metric["config"]["column"],
+                    "method": metric["config"]["method"],
+                    "threshold": threshold,
+                    "drift_score": score,
+                    "drift_detected": bool(score > threshold)
+                })
 
-    status = "DRIFT DETECTED" if drift_share >= 0.5 else "NORMAL"
+        status = "DRIFT DETECTED" if drift_share >= 0.5 else "NORMAL"
 
     output = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -135,10 +142,11 @@ def run_monitoring():
     with open(json_path, "w") as f:
         json.dump(output, f, indent=2)
 
-    snapshot.save_html(html_path)
+    if snapshot is not None:
+        snapshot.save_html(html_path)
+        print(f"\nHTML report: {html_path}")
 
     print(json.dumps(output, indent=2))
-    print(f"\nHTML report: {html_path}")
     print(f"JSON report: {json_path}")
 
     return output
